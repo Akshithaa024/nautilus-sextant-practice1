@@ -59,9 +59,10 @@ body {
   right: 14px;
   z-index: 5;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 12px;
   padding: 8px 14px;
   border-radius: 10px;
   background: rgba(2, 12, 24, 0.72);
@@ -132,11 +133,13 @@ body {
 .menu-overlay {
   position: absolute;
   inset: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
   background: radial-gradient(circle at 50% 35%, rgba(4, 25, 43, 0.48), rgba(1, 6, 12, 0.82));
   padding: 24px;
+  overflow-y: auto;
 }
 
 .menu-overlay[hidden] {

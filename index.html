@@ -11,17 +11,76 @@
     <div class="canvas-frame">
       <canvas id="gameCanvas" width="960" height="640" aria-label="Nautilus Sextant 2D Underwater Logic Puzzle"></canvas>
 
-      <section id="welcomeScreen" class="welcome-overlay" aria-label="Welcome Screen">
-        <div class="welcome-card">
+      <!-- Main Menu -->
+      <section id="mainMenu" class="menu-overlay active" aria-label="Main Menu">
+        <div class="menu-card">
           <p class="game-code">G1006 // ABYSSAL TRENCH VENTS</p>
           <h1>Nautilus Sextant</h1>
           <p class="subtitle">
-            Navigate the abyssal trench vents. Master chamber-ballast control and horizon mirror alignment across five deep-sea logic puzzles.
+            Master chamber-ballast control and horizon mirror alignment across five deep-sea logic puzzles.
           </p>
-          <div class="welcome-actions">
-            <button id="startBtn" type="button" class="btn-primary">Begin Dive</button>
+          <div class="menu-actions">
+            <button id="playBtn" type="button" class="btn-primary glow-btn">Play</button>
+            <button id="levelSelectBtn" type="button" class="btn-secondary glow-btn">Level Selection</button>
+            <button id="howToPlayBtn" type="button" class="btn-secondary glow-btn">How to Play</button>
           </div>
-          <p class="status-note">5 Sectors Ready &bull; Gameplay Coming Soon</p>
+          <p id="selectedSectorNote" class="status-note">Selected: Sector 01 &bull; Twilight Shelf</p>
+        </div>
+      </section>
+
+      <!-- Level Selection -->
+      <section id="levelSelectScreen" class="menu-overlay" aria-label="Level Selection" hidden>
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <p class="game-code">SECTOR CHART</p>
+              <h2>Level Selection</h2>
+            </div>
+            <button id="backFromLevelsBtn" type="button" class="btn-ghost">Back</button>
+          </div>
+          <div id="levelsGrid" class="levels-grid" role="list"></div>
+        </div>
+      </section>
+
+      <!-- How to Play -->
+      <section id="howToPlayScreen" class="menu-overlay" aria-label="How to Play" hidden>
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <p class="game-code">DIVE MANUAL</p>
+              <h2>How to Play</h2>
+            </div>
+            <button id="backFromHowToBtn" type="button" class="btn-ghost">Back</button>
+          </div>
+          <div class="manual-grid">
+            <div class="manual-item">
+              <h3>1. Chamber Ballast</h3>
+              <p>Balance buoyancy chambers to position the Nautilus at the target depth without exceeding hull pressure limits.</p>
+            </div>
+            <div class="manual-item">
+              <h3>2. Horizon Mirrors</h3>
+              <p>Rotate brass sextant mirrors to align bioluminescent sonar beams across refracting trench currents.</p>
+            </div>
+            <div class="manual-item">
+              <h3>3. Abyssal Logic</h3>
+              <p>Each sector introduces coupled gear locks, thermal plumes, and magnetic declination. Plan every move.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sector Ready (Gameplay Placeholder) -->
+      <section id="sectorReadyScreen" class="menu-overlay" aria-label="Sector Briefing" hidden>
+        <div class="menu-card">
+          <p id="briefingCode" class="game-code">G1006-01</p>
+          <h2 id="briefingTitle" class="briefing-title">Twilight Shelf</h2>
+          <p id="briefingDepth" class="depth-badge">Depth: 250m</p>
+          <p id="briefingDesc" class="subtitle"></p>
+          <div class="menu-actions">
+            <button id="backToMenuBtn" type="button" class="btn-primary glow-btn">Back to Menu</button>
+            <button id="changeSectorBtn" type="button" class="btn-secondary glow-btn">Change Sector</button>
+          </div>
+          <p class="status-note">Sector Initialized &bull; Gameplay Coming in Next Phase</p>
         </div>
       </section>
     </div>

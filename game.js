@@ -365,7 +365,10 @@
     if (briefingCode) briefingCode.textContent = level.code;
     if (briefingTitle) briefingTitle.textContent = level.name;
     if (briefingDepth) briefingDepth.textContent = `Depth: ${level.depthMeters}m`;
-    if (briefingDesc) briefingDesc.textContent = level.description;
+    if (briefingDesc) {
+      const targets = getTargetBearings();
+      briefingDesc.textContent = `${level.description} Objective: Align mirrors to ${targets.upper}° / ${targets.lower}° and reach the right-side Safe Sea Lane.`;
+    }
     showScreen("briefing");
   }
 

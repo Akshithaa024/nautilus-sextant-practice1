@@ -90,15 +90,46 @@
     { x: 780, y: 340, speedX: -0.38, count: 7, dir: -1, phase: 2.1 }
   ];
 
+  // Two-node chamber-ballast sextant rig
+  const rig = {
+    x: WIDTH / 2,
+    y: HEIGHT / 2 + 20,
+    vx: 0,
+    vy: 0,
+    nodeOffset: 38,
+    upperMirrorDeg: 0,
+    lowerMirrorDeg: 45
+  };
+
+  const keys = new Set();
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", "q", "e", "z", "c", "r"].includes(k)) {
+      keys.add(k);
+    }
+    if (k === "r") {
+      rig.x = WIDTH / 2;
+      rig.y = HEIGHT / 2 + 20;
+      rig.vx = 0;
+      rig.vy = 0;
+      rig.upperMirrorDeg = 0;
+      rig.lowerMirrorDeg = 45;
+    }
+  });
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.key.toLowerCase());
+  });
+
   function updateHud() {
     const num = String(selectedLevel.id).padStart(2, "0");
     const pressureMPa = (selectedLevel.depthMeters * 0.01).toFixed(1);
     const tempC = Math.max(1.4, 5.2 - selectedLevel.depthMeters * 0.0008).toFixed(1);
+    const ballastPct = Math.round(((rig.y - 80) / (HEIGHT - 170)) * 100);
     if (hudLevel) hudLevel.textContent = `${num} • ${selectedLevel.name}`;
-    if (hudBallast) hudBallast.textContent = "50%";
+    if (hudBallast) hudBallast.textContent = `${Math.max(0, Math.min(100, ballastPct))}%`;
     if (hudTemp) hudTemp.textContent = `${tempC}°C`;
     if (hudPressure) hudPressure.textContent = `${pressureMPa} MPa`;
-    if (hudMirror) hudMirror.textContent = "0° / 45°";
+    if (hudMirror) hudMirror.textContent = `${Math.round(rig.upperMirrorDeg)}° / ${Math.round(rig.lowerMirrorDeg)}°`;
   }
 
   function showScreen(targetKey) {
@@ -319,8 +350,125 @@
     }
   }
 
+  function updateRig(dt) {
+    const accel = 720;
+    const damping = 0.88;
+    let ax = 0;
+    let ay = 0;
+
+    if (keys.has("a") || keys.has("arrowleft")) ax -= 1;
+    if (keys.has("d") || keys.has("arrowright")) ax += 1;
+    if (keys.has("w") || keys.has("arrowup")) ay -= 1;
+    if (keys.has("s") || keys.has("arrowdown")) ay += 1;
+
+    if (ax !== 0 && ay !== 0) {
+      const inv = 1 / Math.SQRT2;
+      ax *= inv;
+      ay *= inv;
+    }
+
+    rig.vx = (rig.vx + ax * accel * dt) * damping;
+    rig.vy = (rig.vy + ay * accel * dt) * damping;
+    rig.x += rig.vx * dt;
+    rig.y += rig.vy * dt;
+
+    // Keep rig within canvas boundaries
+    const marginX = 46;
+    const minY = 92;
+    const maxY = HEIGHT - 96;
+    if (rig.x < marginX) { rig.x = marginX; rig.vx = 0; }
+    if (rig.x > WIDTH - marginX) { rig.x = WIDTH - marginX; rig.vx = 0; }
+    if (rig.y < minY) { rig.y = minY; rig.vy = 0; }
+    if (rig.y > maxY) { rig.y = maxY; rig.vy = 0; }
+
+    // Rotate horizon mirrors
+    const rotSpeed = 95;
+    if (keys.has("q")) rig.upperMirrorDeg = (rig.upperMirrorDeg - rotSpeed * dt + 360) % 360;
+    if (keys.has("e")) rig.upperMirrorDeg = (rig.upperMirrorDeg + rotSpeed * dt) % 360;
+    if (keys.has("z")) rig.lowerMirrorDeg = (rig.lowerMirrorDeg - rotSpeed * dt + 360) % 360;
+    if (keys.has("c")) rig.lowerMirrorDeg = (rig.lowerMirrorDeg + rotSpeed * dt) % 360;
+
+    updateHud();
+  }
+
+  function drawMirror(x, y, deg) {
+    const rad = (deg * Math.PI) / 180;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rad);
+
+    // Subtle sonar sightline
+    ctx.strokeStyle = "rgba(78, 242, 210, 0.28)";
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(75, 0);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Glowing horizon mirror plate
+    ctx.shadowColor = "rgba(78, 242, 210, 0.75)";
+    ctx.shadowBlur = 10;
+    ctx.strokeStyle = "#4ef2d2";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(0, 14);
+    ctx.stroke();
+
+    // Brass mount
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#d4a853";
+    ctx.beginPath();
+    ctx.arc(0, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSextantRig() {
+    const upperY = rig.y - rig.nodeOffset;
+    const lowerY = rig.y + rig.nodeOffset;
+
+    ctx.save();
+    // Vertical brass spine connecting the two ballast chambers
+    ctx.strokeStyle = "#d4a853";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(rig.x, upperY);
+    ctx.lineTo(rig.x, lowerY);
+    ctx.stroke();
+
+    // Draw both ballast chamber nodes
+    [upperY, lowerY].forEach((ny, idx) => {
+      ctx.fillStyle = "#081b2c";
+      ctx.strokeStyle = "#d4a853";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(rig.x, ny, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner bioluminescent core
+      ctx.fillStyle = idx === 0 ? "rgba(78, 242, 210, 0.45)" : "rgba(212, 168, 83, 0.45)";
+      ctx.beginPath();
+      ctx.arc(rig.x, ny, 7, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Glowing horizon mirrors on each node
+    drawMirror(rig.x + 22, upperY, rig.upperMirrorDeg);
+    drawMirror(rig.x + 22, lowerY, rig.lowerMirrorDeg);
+    ctx.restore();
+  }
+
+  let lastTime = 0;
   function render(time) {
+    const dt = Math.min(0.05, (time - lastTime) / 1000 || 0.016);
+    lastTime = time;
+    updateRig(dt);
     drawUnderwaterScene(time);
+    drawSextantRig();
     requestAnimationFrame(render);
   }
 

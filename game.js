@@ -147,7 +147,8 @@
   }
 
   function isMirrorAligned(deg, target) {
-    return angleDiff(deg, target) <= 8;
+    const tol = selectedLevel && selectedLevel.id >= 2 ? 6 : 8;
+    return angleDiff(deg, target) <= tol;
   }
 
   const keys = new Set();
@@ -179,7 +180,20 @@
       hudTemp.textContent = `${liveTemp}°C (${cycleLabel})`;
       hudTemp.style.color = thermalPhase >= 0 ? "#ffb366" : "#4ef2d2";
     }
-    if (hudPressure) hudPressure.textContent = `${pressureMPa} MPa`;
+    if (hudPressure) {
+      const inCrush = isCrushZoneActive() && rig.y + rig.nodeOffset > CRUSH_DEPTH_Y;
+      const nearCrush = isCrushZoneActive() && rig.y + rig.nodeOffset > CRUSH_DEPTH_Y - 35;
+      if (inCrush) {
+        hudPressure.textContent = `${pressureMPa} MPa (CRUSH!)`;
+        hudPressure.style.color = "#ff5c77";
+      } else if (nearCrush) {
+        hudPressure.textContent = `${pressureMPa} MPa (WARN)`;
+        hudPressure.style.color = "#ffb366";
+      } else {
+        hudPressure.textContent = `${pressureMPa} MPa`;
+        hudPressure.style.color = "#4ef2d2";
+      }
+    }
     if (hudMirror) {
       const targets = getTargetBearings();
       const upperOk = isMirrorAligned(rig.upperMirrorDeg, targets.upper);
@@ -301,9 +315,10 @@
     }
     ctx.restore();
 
-    // Moving shoals of bioluminescent fish
+    // Moving shoals of bioluminescent fish (faster in Level 2+)
+    const shoalSpeedMult = selectedLevel && selectedLevel.id >= 2 ? 1.75 : 1;
     for (const shoal of shoals) {
-      shoal.x += shoal.speedX;
+      shoal.x += shoal.speedX * shoalSpeedMult;
       if (shoal.dir > 0 && shoal.x > WIDTH + 110) shoal.x = -110;
       if (shoal.dir < 0 && shoal.x < -110) shoal.x = WIDTH + 110;
 
@@ -649,8 +664,9 @@
     ctx.lineTo(rig.x, lowerY);
     ctx.stroke();
 
-    // Draw both ballast chamber nodes
-    [upperY, lowerY].forEach((ny, idx) => {
+    // Draw ballast chamber nodes (2 nodes in Level 1, 3 nodes in Level 2+)
+    const nodeYs = selectedLevel && selectedLevel.id >= 2 ? [upperY, rig.y, lowerY] : [upperY, lowerY];
+    nodeYs.forEach((ny, idx) => {
       ctx.fillStyle = "#081b2c";
       ctx.strokeStyle = bothAligned ? "#34f58c" : "#d4a853";
       ctx.lineWidth = 2.5;

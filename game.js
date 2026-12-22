@@ -11,6 +11,7 @@
     levels: document.getElementById("levelSelectScreen"),
     howTo: document.getElementById("howToPlayScreen"),
     briefing: document.getElementById("sectorReadyScreen"),
+    pause: document.getElementById("pauseScreen"),
     win: document.getElementById("winScreen"),
     finalVictory: document.getElementById("finalVictoryScreen"),
     failure: document.getElementById("failureScreen")
@@ -32,6 +33,9 @@
   const winBackToMenuBtn = document.getElementById("winBackToMenuBtn");
   const finalPlayAgainBtn = document.getElementById("finalPlayAgainBtn");
   const finalBackToMenuBtn = document.getElementById("finalBackToMenuBtn");
+  const pauseResumeBtn = document.getElementById("pauseResumeBtn");
+  const pauseRestartBtn = document.getElementById("pauseRestartBtn");
+  const pauseMainMenuBtn = document.getElementById("pauseMainMenuBtn");
   const hudTimerItem = document.getElementById("hudTimerItem");
   const hudTimer = document.getElementById("hudTimer");
   const failureReason = document.getElementById("failureReason");
@@ -123,6 +127,8 @@
   };
 
   let level5Timer = 45.0;
+  let isPaused = false;
+  let simTime = 0;
 
   function resetRig() {
     rig.x = 120;
@@ -138,6 +144,7 @@
     rig.upperMirrorDeg = 0;
     rig.lowerMirrorDeg = 45;
     level5Timer = 45.0;
+    isPaused = false;
   }
 
   let thermalPhase = 0; // > 0: Warm Expansion, < 0: Cold Contraction
@@ -163,6 +170,17 @@
 
   const keys = new Set();
   window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      const noOverlay = Object.values(screens).every((el) => !el || el.hidden);
+      if (noOverlay && !rig.isFailed && !rig.isWon) {
+        isPaused = true;
+        showScreen("pause");
+      } else if (isPaused) {
+        isPaused = false;
+        showScreen("none");
+      }
+      return;
+    }
     const k = e.key.toLowerCase();
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", "1", "2", "q", "e", "z", "c", "r"].includes(k)) {
       keys.add(k);
@@ -808,8 +826,11 @@
   function render(time) {
     const dt = Math.min(0.05, (time - lastTime) / 1000 || 0.016);
     lastTime = time;
-    updateRig(dt, time);
-    drawUnderwaterScene(time);
+    if (!isPaused) {
+      simTime += dt * 1000;
+      updateRig(dt, simTime);
+    }
+    drawUnderwaterScene(simTime);
 
     // Visible Crushing Depth Danger Zone (Level 2+)
     if (isCrushZoneActive()) {
@@ -942,6 +963,24 @@
   }
   if (finalBackToMenuBtn) {
     finalBackToMenuBtn.addEventListener("click", () => {
+      resetRig();
+      showScreen("main");
+    });
+  }
+  if (pauseResumeBtn) {
+    pauseResumeBtn.addEventListener("click", () => {
+      isPaused = false;
+      showScreen("none");
+    });
+  }
+  if (pauseRestartBtn) {
+    pauseRestartBtn.addEventListener("click", () => {
+      resetRig();
+      showScreen("none");
+    });
+  }
+  if (pauseMainMenuBtn) {
+    pauseMainMenuBtn.addEventListener("click", () => {
       resetRig();
       showScreen("main");
     });

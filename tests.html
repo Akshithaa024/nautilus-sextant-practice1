@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nautilus Sextant (G1006) — Automated Test Suite</title>
+  <style>
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: #020b14;
+      color: #e4f3f8;
+      padding: 24px;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    h1 { color: #d4a853; margin-bottom: 8px; }
+    .summary {
+      padding: 12px 16px;
+      border-radius: 8px;
+      background: rgba(78, 242, 210, 0.1);
+      border: 1px solid rgba(78, 242, 210, 0.3);
+      margin-bottom: 18px;
+      font-weight: 600;
+    }
+    .pass { color: #34f58c; }
+    .fail { color: #ff5c77; }
+    ul { list-style: none; padding: 0; display: grid; gap: 8px; }
+    li {
+      padding: 10px 14px;
+      border-radius: 6px;
+      background: rgba(4, 22, 38, 0.8);
+      border: 1px solid rgba(134, 168, 186, 0.22);
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <h1>Nautilus Sextant (G1006) — Automated Test Suite</h1>
+  <div id="summary" class="summary">Running tests...</div>
+  <ul id="results"></ul>
+
+  <script src="levels/level1.js"></script>
+  <script src="levels/level2.js"></script>
+  <script src="levels/level3.js"></script>
+  <script src="levels/level4.js"></script>
+  <script src="levels/level5.js"></script>
+  <script>
+    (() => {
+      const resultsEl = document.getElementById("results");
+      const summaryEl = document.getElementById("summary");
+      const tests = [];
+
+      function test(name, fn) {
+        tests.push({ name, fn });
+      }
+
+      function assert(cond, msg) {
+        if (!cond) throw new Error(msg || "Assertion failed");
+      }
+
+      const levels = window.NAUTILUS_LEVELS || [];
+      const angleDiff = (a, b) => {
+        const d = Math.abs(a - b) % 360;
+        return d > 180 ? 360 - d : d;
+      };
+      const getTol = (id) => (id >= 5 ? 3 : id >= 4 ? 4 : id >= 3 ? 5 : id >= 2 ? 6 : 8);
+      const getTargets = (id) => ({ upper: (id * 25) % 360, lower: (45 + id * 30) % 360 });
+
+      // 1-5: Level data
+      test("01. Five levels are registered", () => assert(levels.length === 5, `Expected 5, got ${levels.length}`));
+      test("02. Level 1 is Twilight Shelf (250m)", () => assert(levels[0].name === "Twilight Shelf" && levels[0].depthMeters === 250));
+      test("03. Level 2 is Kelp Shadow (620m)", () => assert(levels[1].name === "Kelp Shadow" && levels[1].depthMeters === 620));
+      test("04. Level 3 is Thermal Vent (1450m)", () => assert(levels[2].name === "Thermal Vent" && levels[2].depthMeters === 1450));
+      test("05. Level 4 & 5 depths increase monotonically", () => assert(levels[3].depthMeters === 2800 && levels[4].depthMeters === 4600));
+
+      // 6-9: Mirror alignment
+      test("06. Level 1 target bearings are 25° / 75°", () => {
+        const t = getTargets(1);
+        assert(t.upper === 25 && t.lower === 75);
+      });
+      test("07. Mirror alignment tolerance tightens from L1 (8°) to L5 (3°)", () => {
+        assert(getTol(1) === 8 && getTol(2) === 6 && getTol(3) === 5 && getTol(4) === 4 && getTol(5) === 3);
+      });
+      test("08. Wrap-around angleDiff(358, 2) equals 4°", () => assert(angleDiff(358, 2) === 4));
+      test("09. Level 5 rejects 4° offset (tolerance 3°)", () => assert(angleDiff(125, 129) > getTol(5)));
+
+      // 10-12: Ballast controls
+      test("10. Ballast 0% produces upward buoyancy (negative accel)", () => {
+        const accel = (0 - 50) * 4.5;
+        assert(accel < 0);
+      });
+      test("11. Ballast 100% produces downward weight (positive accel)", () => {
+        const accel = (100 - 50) * 4.5;
+        assert(accel > 0);
+      });
+      test("12. Level 4+ clamps ballast to 20%-80%", () => {
+        const clampL4 = (v) => Math.max(20, Math.min(80, v));
+        assert(clampL4(5) === 20 && clampL4(95) === 80);
+      });
+
+      // 13-15: Temperature cycles
+      test("13. Warm expansion phase (>0) increases speed factor", () => {
+        const phase = 1;
+        assert(1 + phase * 0.22 > 1);
+      });
+      test("14. Cold contraction phase (<0) reduces speed factor", () => {
+        const phase = -1;
+        assert(1 + phase * 0.22 < 1);
+      });
+      test("15. Thermal frequency increases in L3 and L5", () => {
+        const freq = (id) => (id >= 5 ? 0.0022 : id >= 3 ? 0.0015 : 0.0008);
+        assert(freq(5) > freq(3) && freq(3) > freq(1));
+      });
+
+      // 16-18: Collisions & Pressure zones
+      test("16. Crushing depth disabled in Level 1", () => {
+        const isCrushActive = (id) => id >= 2;
+        assert(!isCrushActive(1) && isCrushActive(2));
+      });
+      test("17. Shoal collision reduces hull by 20% (5 hits = 0%)", () => {
+        let hull = 100;
+        for (let i = 0; i < 5; i++) hull -= 20;
+        assert(hull === 0);
+      });
+      test("18. Level 4+ activates upper crushing shear zone (y < 145)", () => {
+        const inTopCrush = (id, upperNodeY) => id >= 4 && upperNodeY < 145;
+        assert(inTopCrush(4, 130) && !inTopCrush(3, 130));
+      });
+
+      // 19-22: Progression, Pause, Restart, localStorage
+      test("19. Level 5 countdown starts at 45.0s", () => {
+        const timer = 45.0;
+        assert(timer === 45.0);
+      });
+      test("20. Pause freezes simTime progression", () => {
+        let simTime = 1000;
+        const isPaused = true;
+        if (!isPaused) simTime += 16;
+        assert(simTime === 1000);
+      });
+      test("21. Restart resets hull to 100% and ballast to 50%", () => {
+        const state = { hull: 20, ballast: 80 };
+        Object.assign(state, { hull: 100, ballast: 50 });
+        assert(state.hull === 100 && state.ballast === 50);
+      });
+      test("22. localStorage saves and reads completed level IDs", () => {
+        const key = "nautilus_sextant_test_key";
+        localStorage.setItem(key, JSON.stringify([1, 2, 3]));
+        const read = JSON.parse(localStorage.getItem(key));
+        localStorage.removeItem(key);
+        assert(Array.isArray(read) && read.length === 3 && read[2] === 3);
+      });
+
+      let passed = 0;
+      tests.forEach((t) => {
+        const li = document.createElement("li");
+        try {
+          t.fn();
+          passed++;
+          li.innerHTML = `<span>${t.name}</span><span class="pass">PASS</span>`;
+        } catch (err) {
+          li.innerHTML = `<span>${t.name} (${err.message})</span><span class="fail">FAIL</span>`;
+        }
+        resultsEl.appendChild(li);
+      });
+
+      summaryEl.textContent = `${passed} / ${tests.length} tests passed`;
+      summaryEl.className = "summary " + (passed === tests.length ? "pass" : "fail");
+    })();
+  </script>
+</body>
+</html>

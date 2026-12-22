@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nautilus Sextant (G1006)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="viewport">
+    <div class="canvas-frame">
+      <canvas id="gameCanvas" width="960" height="640" aria-label="Nautilus Sextant 2D Underwater Logic Puzzle"></canvas>
+
+      <section id="welcomeScreen" class="welcome-overlay" aria-label="Welcome Screen">
+        <div class="welcome-card">
+          <p class="game-code">G1006 // ABYSSAL NAVIGATION</p>
+          <h1>Nautilus Sextant</h1>
+          <p class="subtitle">
+            Chart the trench. Align the brass sextant, read sonar bearings, and solve five deep-sea logic puzzles.
+          </p>
+          <div class="welcome-actions">
+            <button id="startBtn" type="button" class="btn-primary">Begin Dive</button>
+          </div>
+          <p class="status-note">5 Sectors Ready &bull; Gameplay Coming Soon</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="levels/level1.js"></script>
+  <script src="levels/level2.js"></script>
+  <script src="levels/level3.js"></script>
+  <script src="levels/level4.js"></script>
+  <script src="levels/level5.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

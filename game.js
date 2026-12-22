@@ -340,11 +340,28 @@
     });
   }
 
+  function getLevelTheme() {
+    const isMenu = screens.main && !screens.main.hidden;
+    if (isMenu) {
+      return { top: "#06233d", mid: "#031222", bot: "#01060d", ray: "rgba(78, 242, 210, 0.07)" };
+    }
+    const id = selectedLevel ? selectedLevel.id : 1;
+    const themes = {
+      1: { top: "#083354", mid: "#041c30", bot: "#010912", ray: "rgba(78, 242, 210, 0.09)" },
+      2: { top: "#052c36", mid: "#02181f", bot: "#01080b", ray: "rgba(80, 230, 175, 0.07)" },
+      3: { top: "#1e1624", mid: "#0d0c16", bot: "#040308", ray: "rgba(255, 155, 80, 0.06)" },
+      4: { top: "#121536", mid: "#080b20", bot: "#02030b", ray: "rgba(130, 150, 255, 0.06)" },
+      5: { top: "#0c0714", mid: "#05030a", bot: "#010103", ray: "rgba(255, 70, 110, 0.05)" }
+    };
+    return themes[id] || themes[1];
+  }
+
   function drawUnderwaterScene(time) {
+    const theme = getLevelTheme();
     const grad = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-    grad.addColorStop(0, "#06233d");
-    grad.addColorStop(0.55, "#031222");
-    grad.addColorStop(1, "#01060d");
+    grad.addColorStop(0, theme.top);
+    grad.addColorStop(0.55, theme.mid);
+    grad.addColorStop(1, theme.bot);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -353,7 +370,7 @@
     for (let i = 0; i < 4; i++) {
       const x = 160 + i * 210 + Math.sin(time * 0.0004 + i) * 20;
       const rayGrad = ctx.createLinearGradient(x, 0, x + 70, HEIGHT * 0.75);
-      rayGrad.addColorStop(0, "rgba(78, 242, 210, 0.06)");
+      rayGrad.addColorStop(0, theme.ray);
       rayGrad.addColorStop(1, "rgba(78, 242, 210, 0)");
       ctx.fillStyle = rayGrad;
       ctx.beginPath();
@@ -426,6 +443,38 @@
     ctx.closePath();
     ctx.fill();
     ctx.restore();
+
+    // Glowing corals (Level 1) & swaying kelp (Level 2)
+    const lvlId = selectedLevel ? selectedLevel.id : 1;
+    if (lvlId === 1) {
+      const corals = [110, 290, 520, 690, 840];
+      corals.forEach((cx, idx) => {
+        const pulse = 0.65 + 0.35 * Math.sin(time * 0.003 + idx);
+        ctx.save();
+        ctx.strokeStyle = idx % 2 === 0 ? `rgba(78, 242, 210, ${0.55 * pulse})` : `rgba(255, 130, 170, ${0.5 * pulse})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx, HEIGHT - 60);
+        ctx.quadraticCurveTo(cx - 12, HEIGHT - 95, cx - 18, HEIGHT - 115);
+        ctx.moveTo(cx, HEIGHT - 60);
+        ctx.quadraticCurveTo(cx + 10, HEIGHT - 92, cx + 16, HEIGHT - 110);
+        ctx.stroke();
+        ctx.restore();
+      });
+    } else if (lvlId === 2) {
+      const kelps = [95, 220, 390, 560, 740, 870];
+      kelps.forEach((kx, idx) => {
+        const sway = Math.sin(time * 0.0018 + idx) * 14;
+        ctx.save();
+        ctx.strokeStyle = "rgba(42, 168, 128, 0.32)";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(kx, HEIGHT - 50);
+        ctx.quadraticCurveTo(kx + sway, HEIGHT - 160, kx - sway * 0.6, HEIGHT - 260);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
 
     // Ancient underwater ruins (Level 4+)
     if (selectedLevel && selectedLevel.id >= 4) {
@@ -715,15 +764,22 @@
     ctx.translate(x, y);
     ctx.rotate(rad);
 
-    // Visible light beam
-    const beamGrad = ctx.createLinearGradient(0, 0, 320, 0);
+    // Visible light beam (multi-layered glow)
+    const beamGrad = ctx.createLinearGradient(0, 0, 340, 0);
     beamGrad.addColorStop(0, beamColor);
     beamGrad.addColorStop(1, "rgba(78, 242, 210, 0)");
     ctx.strokeStyle = beamGrad;
-    ctx.lineWidth = aligned ? 4 : 2.2;
+    ctx.lineWidth = aligned ? 7 : 4;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(320, 0);
+    ctx.lineTo(340, 0);
+    ctx.stroke();
+
+    ctx.strokeStyle = aligned ? "rgba(220, 255, 235, 0.85)" : "rgba(180, 250, 240, 0.45)";
+    ctx.lineWidth = aligned ? 2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(300, 0);
     ctx.stroke();
 
     // Glowing horizon mirror plate

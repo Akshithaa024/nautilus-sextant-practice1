@@ -38,6 +38,80 @@
   const pauseMainMenuBtn = document.getElementById("pauseMainMenuBtn");
   const hudTimerItem = document.getElementById("hudTimerItem");
   const hudTimer = document.getElementById("hudTimer");
+  const soundToggleBtn = document.getElementById("soundToggleBtn");
+  const volumeSlider = document.getElementById("volumeSlider");
+
+  // Web Audio API underwater soundscape (starts only after user interaction)
+  let audioCtx = null;
+  let masterGain = null;
+  let soundEnabled = true;
+  let soundVolume = 0.6;
+  let prevUpperOk = false;
+  let prevLowerOk = false;
+
+  function initAudio() {
+    if (audioCtx) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    audioCtx = new AudioCtx();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = soundEnabled ? soundVolume : 0;
+    masterGain.connect(audioCtx.destination);
+
+    // Underwater ambient drone
+    const osc = audioCtx.createOscillator();
+    const ambGain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 58;
+    ambGain.gain.value = 0.12;
+    osc.connect(ambGain);
+    ambGain.connect(masterGain);
+    osc.start();
+  }
+
+  function updateAudioGain() {
+    if (masterGain && audioCtx) {
+      masterGain.gain.setTargetAtTime(soundEnabled ? soundVolume : 0, audioCtx.currentTime, 0.03);
+    }
+  }
+
+  function playTone(freq, duration, type = "sine", vol = 0.18, slideTo = null) {
+    if (!audioCtx || !masterGain || !soundEnabled || isPaused) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function playVictorySound() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      setTimeout(() => playTone(f, 0.25, "triangle", 0.16), i * 80);
+    });
+  }
+
+  if (soundToggleBtn) {
+    soundToggleBtn.addEventListener("click", () => {
+      initAudio();
+      soundEnabled = !soundEnabled;
+      soundToggleBtn.textContent = soundEnabled ? "Sound: ON" : "Sound: OFF";
+      updateAudioGain();
+    });
+  }
+  if (volumeSlider) {
+    volumeSlider.addEventListener("input", (e) => {
+      initAudio();
+      soundVolume = parseFloat(e.target.value);
+      updateAudioGain();
+    });
+  }
   const failureReason = document.getElementById("failureReason");
   const tutorialHint = document.getElementById("tutorialHint");
   const tutorialText = document.getElementById("tutorialText");
@@ -170,13 +244,16 @@
 
   const keys = new Set();
   window.addEventListener("keydown", (e) => {
+    initAudio();
     if (e.key === "Escape") {
       const noOverlay = Object.values(screens).every((el) => !el || el.hidden);
       if (noOverlay && !rig.isFailed && !rig.isWon) {
         isPaused = true;
+        if (audioCtx && audioCtx.state === "running") audioCtx.suspend();
         showScreen("pause");
       } else if (isPaused) {
         isPaused = false;
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
         showScreen("none");
       }
       return;
@@ -274,6 +351,7 @@
 
     if (bothAligned && rig.x >= WIDTH - 90) {
       rig.isWon = true;
+      playVictorySound();
       if (selectedLevel) markLevelCompleted(selectedLevel.id);
       showScreen(selectedLevel && selectedLevel.id >= 5 ? "finalVictory" : "win");
     }
@@ -724,6 +802,7 @@
         rig.hull -= 20;
         rig.invulnTimer = 0.9;
         rig.warningFlash = 1;
+        playTone(130, 0.28, "sawtooth", 0.22, 55);
         if (rig.hull <= 0) {
           triggerFailure("Hull breached by repeated collisions with abyssal shoals.");
         }
@@ -732,9 +811,14 @@
 
     // Level 1 tutorial hints & Safe Sea Lane win condition
     const targets = getTargetBearings();
-    const bothAligned =
-      isMirrorAligned(rig.upperMirrorDeg, targets.upper) &&
-      isMirrorAligned(rig.lowerMirrorDeg, targets.lower);
+    const upperOk = isMirrorAligned(rig.upperMirrorDeg, targets.upper);
+    const lowerOk = isMirrorAligned(rig.lowerMirrorDeg, targets.lower);
+    if ((upperOk && !prevUpperOk) || (lowerOk && !prevLowerOk)) {
+      playTone(880, 0.18, "sine", 0.14, 1174);
+    }
+    prevUpperOk = upperOk;
+    prevLowerOk = lowerOk;
+    const bothAligned = upperOk && lowerOk;
 
     if (tutorialHint && tutorialText) {
       const isPlaying = Object.values(screens).every((el) => !el || el.hidden);
@@ -748,6 +832,7 @@
 
     if (bothAligned && rig.x >= WIDTH - 90) {
       rig.isWon = true;
+      playVictorySound();
       if (selectedLevel) markLevelCompleted(selectedLevel.id);
       showScreen(selectedLevel && selectedLevel.id >= 5 ? "finalVictory" : "win");
     }

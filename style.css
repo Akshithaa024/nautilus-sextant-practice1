@@ -77,6 +77,13 @@ body {
   gap: 2px;
 }
 
+.hud-audio {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
 .hud-label {
   font-size: 0.65rem;
   letter-spacing: 0.14em;

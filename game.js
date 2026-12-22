@@ -148,7 +148,7 @@
 
   function isMirrorAligned(deg, target) {
     const id = selectedLevel ? selectedLevel.id : 1;
-    const tol = id >= 3 ? 5 : id >= 2 ? 6 : 8;
+    const tol = id >= 4 ? 4 : id >= 3 ? 5 : id >= 2 ? 6 : 8;
     return angleDiff(deg, target) <= tol;
   }
 
@@ -316,10 +316,11 @@
     }
     ctx.restore();
 
-    // Moving shoals of bioluminescent fish (faster in Level 2+)
-    const shoalSpeedMult = selectedLevel && selectedLevel.id >= 2 ? 1.75 : 1;
+    // Moving shoals of bioluminescent fish (faster in Level 2+, changing patterns in Level 4+)
+    const baseMult = selectedLevel && selectedLevel.id >= 2 ? 1.75 : 1;
+    const patternMult = selectedLevel && selectedLevel.id >= 4 ? 1 + 0.5 * Math.sin(time * 0.002) : 1;
     for (const shoal of shoals) {
-      shoal.x += shoal.speedX * shoalSpeedMult;
+      shoal.x += shoal.speedX * baseMult * patternMult;
       if (shoal.dir > 0 && shoal.x > WIDTH + 110) shoal.x = -110;
       if (shoal.dir < 0 && shoal.x < -110) shoal.x = WIDTH + 110;
 
@@ -363,6 +364,27 @@
     ctx.closePath();
     ctx.fill();
     ctx.restore();
+
+    // Ancient underwater ruins (Level 4+)
+    if (selectedLevel && selectedLevel.id >= 4) {
+      ctx.save();
+      ctx.fillStyle = "#061523";
+      ctx.strokeStyle = "rgba(78, 242, 210, 0.18)";
+      ctx.lineWidth = 1;
+      const pillars = [
+        { x: 240, w: 26, h: 135 },
+        { x: 315, w: 22, h: 105 },
+        { x: 640, w: 28, h: 145 },
+        { x: 710, w: 22, h: 95 }
+      ];
+      for (const p of pillars) {
+        ctx.fillRect(p.x, HEIGHT - 60 - p.h, p.w, p.h);
+        ctx.strokeRect(p.x, HEIGHT - 60 - p.h, p.w, p.h);
+      }
+      // Broken lintel arch
+      ctx.fillRect(236, HEIGHT - 205, 105, 16);
+      ctx.restore();
+    }
 
     // Glowing thermal vents
     for (const vent of thermalVents) {
@@ -489,10 +511,12 @@
       }
     }
 
-    // Chamber-ballast controls (1 = vent/rise, 2 = intake/sink)
+    // Chamber-ballast controls (1 = vent/rise, 2 = intake/sink; limited capacity in Level 4+)
     const ballastRate = 38;
-    if (keys.has("1")) rig.ballast = Math.max(0, rig.ballast - ballastRate * dt);
-    if (keys.has("2")) rig.ballast = Math.min(100, rig.ballast + ballastRate * dt);
+    const minBallast = selectedLevel && selectedLevel.id >= 4 ? 20 : 0;
+    const maxBallast = selectedLevel && selectedLevel.id >= 4 ? 80 : 100;
+    if (keys.has("1")) rig.ballast = Math.max(minBallast, rig.ballast - ballastRate * dt);
+    if (keys.has("2")) rig.ballast = Math.min(maxBallast, rig.ballast + ballastRate * dt);
 
     // Thermal expansion boosts movement; cold contraction damps it
     const thermalSpeedFactor = 1 + thermalPhase * 0.22;
@@ -537,9 +561,11 @@
     if (keys.has("z")) rig.lowerMirrorDeg = (rig.lowerMirrorDeg - rotSpeed * dt + 360) % 360;
     if (keys.has("c")) rig.lowerMirrorDeg = (rig.lowerMirrorDeg + rotSpeed * dt) % 360;
 
-    // Crushing depth gradient damage (disabled in Level 1, active from Level 2+)
-    if (isCrushZoneActive() && rig.y + rig.nodeOffset > currentCrushDepthY) {
-      const depthExcess = (rig.y + rig.nodeOffset - currentCrushDepthY) / 100;
+    // Crushing depth gradient damage (disabled in Level 1, active from Level 2+; upper zone in Level 4+)
+    const inBottomCrush = isCrushZoneActive() && rig.y + rig.nodeOffset > currentCrushDepthY;
+    const inTopCrush = selectedLevel && selectedLevel.id >= 4 && rig.y - rig.nodeOffset < 145;
+    if (inBottomCrush || inTopCrush) {
+      const depthExcess = inBottomCrush ? (rig.y + rig.nodeOffset - currentCrushDepthY) / 100 : (145 - (rig.y - rig.nodeOffset)) / 80;
       rig.hull -= (14 + depthExcess * 18) * dt;
       rig.warningFlash = Math.max(rig.warningFlash, 0.55);
       if (rig.hull <= 0) {
@@ -686,8 +712,14 @@
     ctx.lineTo(rig.x, lowerY);
     ctx.stroke();
 
-    // Draw ballast chamber nodes (2 nodes in Level 1, 3 nodes in Level 2+)
-    const nodeYs = selectedLevel && selectedLevel.id >= 2 ? [upperY, rig.y, lowerY] : [upperY, lowerY];
+    // Draw ballast chamber nodes (2 in Level 1, 3 in Level 2-3, 4 in Level 4+)
+    const id = selectedLevel ? selectedLevel.id : 1;
+    const nodeYs =
+      id >= 4
+        ? [upperY, upperY + 25, lowerY - 25, lowerY]
+        : id >= 2
+          ? [upperY, rig.y, lowerY]
+          : [upperY, lowerY];
     nodeYs.forEach((ny, idx) => {
       ctx.fillStyle = "#081b2c";
       ctx.strokeStyle = bothAligned ? "#34f58c" : "#d4a853";
@@ -738,6 +770,24 @@
       ctx.lineTo(WIDTH, currentCrushDepthY);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Upper crushing shear zone in Level 4+
+      if (selectedLevel && selectedLevel.id >= 4) {
+        const topGrad = ctx.createLinearGradient(0, 0, 0, 145);
+        topGrad.addColorStop(0, `rgba(255, 32, 68, ${0.3 * pulse})`);
+        topGrad.addColorStop(1, `rgba(255, 64, 96, ${0.06 * pulse})`);
+        ctx.fillStyle = topGrad;
+        ctx.fillRect(0, 0, WIDTH, 145);
+
+        ctx.strokeStyle = `rgba(255, 82, 110, ${0.65 * pulse})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([10, 6]);
+        ctx.beginPath();
+        ctx.moveTo(0, 145);
+        ctx.lineTo(WIDTH, 145);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
     }
 
     drawSextantRig();

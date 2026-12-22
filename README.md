@@ -1,5 +1,8 @@
 # Nautilus Sextant (G1006)
 
+**Playable Game URL**: https://akshithaa024.github.io/nautilus-sextant-practice1/  
+**Repository URL**: https://github.com/Akshithaa024/nautilus-sextant-practice1
+
 **Nautilus Sextant (G1006)** is a 2D underwater logic puzzle game built with HTML5 Canvas, CSS3, and vanilla JavaScript. Navigate the abyssal trench vents, balance chamber ballast across alternating thermal cycles, and align glowing horizon mirrors to chart Safe Sea Lanes.
 
 ---

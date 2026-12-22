@@ -97,14 +97,17 @@
     vx: 0,
     vy: 0,
     nodeOffset: 38,
+    ballast: 50, // 0% = max buoyancy (rise), 100% = max weight (sink)
     upperMirrorDeg: 0,
     lowerMirrorDeg: 45
   };
 
+  let thermalPhase = 0; // > 0: Warm Expansion, < 0: Cold Contraction
+
   const keys = new Set();
   window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
-    if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", "q", "e", "z", "c", "r"].includes(k)) {
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", "1", "2", "q", "e", "z", "c", "r"].includes(k)) {
       keys.add(k);
     }
     if (k === "r") {
@@ -112,6 +115,7 @@
       rig.y = HEIGHT / 2 + 20;
       rig.vx = 0;
       rig.vy = 0;
+      rig.ballast = 50;
       rig.upperMirrorDeg = 0;
       rig.lowerMirrorDeg = 45;
     }
@@ -122,12 +126,18 @@
 
   function updateHud() {
     const num = String(selectedLevel.id).padStart(2, "0");
-    const pressureMPa = (selectedLevel.depthMeters * 0.01).toFixed(1);
-    const tempC = Math.max(1.4, 5.2 - selectedLevel.depthMeters * 0.0008).toFixed(1);
-    const ballastPct = Math.round(((rig.y - 80) / (HEIGHT - 170)) * 100);
+    const depthRatio = Math.max(0, Math.min(1, (rig.y - 92) / (HEIGHT - 188)));
+    const pressureMPa = (selectedLevel.depthMeters * 0.01 + depthRatio * 1.2).toFixed(1);
+    const baseTemp = Math.max(1.4, 5.2 - selectedLevel.depthMeters * 0.0008);
+    const liveTemp = (baseTemp + thermalPhase * 2.4).toFixed(1);
+    const cycleLabel = thermalPhase >= 0 ? "WARM" : "COLD";
+
     if (hudLevel) hudLevel.textContent = `${num} • ${selectedLevel.name}`;
-    if (hudBallast) hudBallast.textContent = `${Math.max(0, Math.min(100, ballastPct))}%`;
-    if (hudTemp) hudTemp.textContent = `${tempC}°C`;
+    if (hudBallast) hudBallast.textContent = `${Math.round(rig.ballast)}%`;
+    if (hudTemp) {
+      hudTemp.textContent = `${liveTemp}°C (${cycleLabel})`;
+      hudTemp.style.color = thermalPhase >= 0 ? "#ffb366" : "#4ef2d2";
+    }
     if (hudPressure) hudPressure.textContent = `${pressureMPa} MPa`;
     if (hudMirror) hudMirror.textContent = `${Math.round(rig.upperMirrorDeg)}° / ${Math.round(rig.lowerMirrorDeg)}°`;
   }
@@ -350,8 +360,18 @@
     }
   }
 
-  function updateRig(dt) {
-    const accel = 720;
+  function updateRig(dt, time) {
+    // Alternating Warm Expansion (> 0) and Cold Contraction (< 0)
+    thermalPhase = Math.sin(time * 0.0008);
+
+    // Chamber-ballast controls (1 = vent/rise, 2 = intake/sink)
+    const ballastRate = 38;
+    if (keys.has("1")) rig.ballast = Math.max(0, rig.ballast - ballastRate * dt);
+    if (keys.has("2")) rig.ballast = Math.min(100, rig.ballast + ballastRate * dt);
+
+    // Thermal expansion boosts movement; cold contraction damps it
+    const thermalSpeedFactor = 1 + thermalPhase * 0.22;
+    const accel = 720 * thermalSpeedFactor;
     const damping = 0.88;
     let ax = 0;
     let ay = 0;
@@ -367,8 +387,12 @@
       ay *= inv;
     }
 
+    // Buoyancy force from chamber ballast + thermal expansion/contraction
+    const effectiveBallast = rig.ballast - thermalPhase * 12;
+    const buoyancyAccel = (effectiveBallast - 50) * 4.5;
+
     rig.vx = (rig.vx + ax * accel * dt) * damping;
-    rig.vy = (rig.vy + ay * accel * dt) * damping;
+    rig.vy = (rig.vy + (ay * accel + buoyancyAccel) * dt) * damping;
     rig.x += rig.vx * dt;
     rig.y += rig.vy * dt;
 
@@ -466,7 +490,7 @@
   function render(time) {
     const dt = Math.min(0.05, (time - lastTime) / 1000 || 0.016);
     lastTime = time;
-    updateRig(dt);
+    updateRig(dt, time);
     drawUnderwaterScene(time);
     drawSextantRig();
     requestAnimationFrame(render);

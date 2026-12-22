@@ -33,6 +33,10 @@
           <span class="hud-label">Mirror</span>
           <span id="hudMirror" class="hud-value">0&deg; / 45&deg;</span>
         </div>
+        <div id="hudTimerItem" class="hud-item" hidden>
+          <span class="hud-label">Timer</span>
+          <span id="hudTimer" class="hud-value" style="color:#ffb366;">45.0s</span>
+        </div>
       </header>
 
       <!-- Tutorial Hint Banner (Level 1) -->
@@ -132,6 +136,21 @@
           <div class="menu-actions">
             <button id="winRetryBtn" type="button" class="btn-primary glow-btn">Retry Sector</button>
             <button id="winBackToMenuBtn" type="button" class="btn-secondary glow-btn">Back to Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Final Victory Screen (Level 5) -->
+      <section id="finalVictoryScreen" class="menu-overlay" aria-label="Final Victory" hidden>
+        <div class="menu-card">
+          <p class="game-code" style="color:#d4a853;">EXPEDITION COMPLETE // G1006</p>
+          <h2 class="briefing-title" style="color:#34f58c;">Hadal Trench Conquered</h2>
+          <p class="subtitle">
+            You mastered all five sectors of Nautilus Sextant and charted the final abyssal Safe Sea Lane.
+          </p>
+          <div class="menu-actions">
+            <button id="finalPlayAgainBtn" type="button" class="btn-primary glow-btn">Play Again</button>
+            <button id="finalBackToMenuBtn" type="button" class="btn-secondary glow-btn">Back to Menu</button>
           </div>
         </div>
       </section>

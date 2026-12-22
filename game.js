@@ -12,6 +12,7 @@
     howTo: document.getElementById("howToPlayScreen"),
     briefing: document.getElementById("sectorReadyScreen"),
     win: document.getElementById("winScreen"),
+    finalVictory: document.getElementById("finalVictoryScreen"),
     failure: document.getElementById("failureScreen")
   };
 
@@ -28,6 +29,10 @@
   const failBackToMenuBtn = document.getElementById("failBackToMenuBtn");
   const winRetryBtn = document.getElementById("winRetryBtn");
   const winBackToMenuBtn = document.getElementById("winBackToMenuBtn");
+  const finalPlayAgainBtn = document.getElementById("finalPlayAgainBtn");
+  const finalBackToMenuBtn = document.getElementById("finalBackToMenuBtn");
+  const hudTimerItem = document.getElementById("hudTimerItem");
+  const hudTimer = document.getElementById("hudTimer");
   const failureReason = document.getElementById("failureReason");
   const tutorialHint = document.getElementById("tutorialHint");
   const tutorialText = document.getElementById("tutorialText");
@@ -116,6 +121,8 @@
     lowerMirrorDeg: 45
   };
 
+  let level5Timer = 45.0;
+
   function resetRig() {
     rig.x = 120;
     rig.y = HEIGHT / 2 + 20;
@@ -129,6 +136,7 @@
     rig.isWon = false;
     rig.upperMirrorDeg = 0;
     rig.lowerMirrorDeg = 45;
+    level5Timer = 45.0;
   }
 
   let thermalPhase = 0; // > 0: Warm Expansion, < 0: Cold Contraction
@@ -148,7 +156,7 @@
 
   function isMirrorAligned(deg, target) {
     const id = selectedLevel ? selectedLevel.id : 1;
-    const tol = id >= 4 ? 4 : id >= 3 ? 5 : id >= 2 ? 6 : 8;
+    const tol = id >= 5 ? 3 : id >= 4 ? 4 : id >= 3 ? 5 : id >= 2 ? 6 : 8;
     return angleDiff(deg, target) <= tol;
   }
 
@@ -207,6 +215,14 @@
         hudMirror.style.color = "#4ef2d2";
       }
     }
+    if (hudTimerItem && hudTimer) {
+      const showTimer = selectedLevel && selectedLevel.id >= 5;
+      hudTimerItem.hidden = !showTimer;
+      if (showTimer) {
+        hudTimer.textContent = `${Math.max(0, level5Timer).toFixed(1)}s`;
+        hudTimer.style.color = level5Timer <= 10 ? "#ff5c77" : "#ffb366";
+      }
+    }
   }
 
   function showScreen(targetKey) {
@@ -239,7 +255,7 @@
 
     if (bothAligned && rig.x >= WIDTH - 90) {
       rig.isWon = true;
-      showScreen("win");
+      showScreen(selectedLevel && selectedLevel.id >= 5 ? "finalVictory" : "win");
     }
 
     updateHud();
@@ -498,9 +514,20 @@
     if (rig.warningFlash > 0) rig.warningFlash = Math.max(0, rig.warningFlash - dt * 2.2);
 
     // Alternating Warm Expansion (> 0) and Cold Contraction (< 0)
-    const thermalFreq = selectedLevel && selectedLevel.id >= 3 ? 0.0015 : 0.0008;
+    const id = selectedLevel ? selectedLevel.id : 1;
+    const thermalFreq = id >= 5 ? 0.0022 : id >= 3 ? 0.0015 : 0.0008;
     thermalPhase = Math.sin(time * thermalFreq);
     currentCrushDepthY = getCrushDepthY(time);
+
+    // Level 5 countdown timer
+    const isPlaying = Object.values(screens).every((el) => !el || el.hidden);
+    if (isPlaying && id >= 5) {
+      level5Timer -= dt;
+      if (level5Timer <= 0) {
+        triggerFailure("Countdown expired before charting the final Safe Sea Lane.");
+        return;
+      }
+    }
 
     // Active thermal vent updrafts in Level 3+
     if (selectedLevel && selectedLevel.id >= 3) {
@@ -626,7 +653,7 @@
 
     if (bothAligned && rig.x >= WIDTH - 90) {
       rig.isWon = true;
-      showScreen("win");
+      showScreen(selectedLevel && selectedLevel.id >= 5 ? "finalVictory" : "win");
     }
 
     updateHud();
@@ -712,14 +739,16 @@
     ctx.lineTo(rig.x, lowerY);
     ctx.stroke();
 
-    // Draw ballast chamber nodes (2 in Level 1, 3 in Level 2-3, 4 in Level 4+)
+    // Draw ballast chamber nodes (2 in L1, 3 in L2-3, 4 in L4, 5 in L5)
     const id = selectedLevel ? selectedLevel.id : 1;
     const nodeYs =
-      id >= 4
-        ? [upperY, upperY + 25, lowerY - 25, lowerY]
-        : id >= 2
-          ? [upperY, rig.y, lowerY]
-          : [upperY, lowerY];
+      id >= 5
+        ? [upperY, upperY + 19, rig.y, lowerY - 19, lowerY]
+        : id >= 4
+          ? [upperY, upperY + 25, lowerY - 25, lowerY]
+          : id >= 2
+            ? [upperY, rig.y, lowerY]
+            : [upperY, lowerY];
     nodeYs.forEach((ny, idx) => {
       ctx.fillStyle = "#081b2c";
       ctx.strokeStyle = bothAligned ? "#34f58c" : "#d4a853";
@@ -860,6 +889,18 @@
   }
   if (winBackToMenuBtn) {
     winBackToMenuBtn.addEventListener("click", () => {
+      resetRig();
+      showScreen("main");
+    });
+  }
+  if (finalPlayAgainBtn) {
+    finalPlayAgainBtn.addEventListener("click", () => {
+      resetRig();
+      showScreen("none");
+    });
+  }
+  if (finalBackToMenuBtn) {
+    finalBackToMenuBtn.addEventListener("click", () => {
       resetRig();
       showScreen("main");
     });

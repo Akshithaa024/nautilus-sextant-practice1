@@ -11,11 +11,13 @@
     levels: document.getElementById("levelSelectScreen"),
     howTo: document.getElementById("howToPlayScreen"),
     briefing: document.getElementById("sectorReadyScreen"),
+    win: document.getElementById("winScreen"),
     failure: document.getElementById("failureScreen")
   };
 
   // Controls
   const playBtn = document.getElementById("playBtn");
+  const launchDiveBtn = document.getElementById("launchDiveBtn");
   const levelSelectBtn = document.getElementById("levelSelectBtn");
   const howToPlayBtn = document.getElementById("howToPlayBtn");
   const backFromLevelsBtn = document.getElementById("backFromLevelsBtn");
@@ -24,7 +26,11 @@
   const changeSectorBtn = document.getElementById("changeSectorBtn");
   const retrySectorBtn = document.getElementById("retrySectorBtn");
   const failBackToMenuBtn = document.getElementById("failBackToMenuBtn");
+  const winRetryBtn = document.getElementById("winRetryBtn");
+  const winBackToMenuBtn = document.getElementById("winBackToMenuBtn");
   const failureReason = document.getElementById("failureReason");
+  const tutorialHint = document.getElementById("tutorialHint");
+  const tutorialText = document.getElementById("tutorialText");
 
   const levelsGrid = document.getElementById("levelsGrid");
   const selectedSectorNote = document.getElementById("selectedSectorNote");
@@ -111,7 +117,7 @@
   };
 
   function resetRig() {
-    rig.x = WIDTH / 2;
+    rig.x = 120;
     rig.y = HEIGHT / 2 + 20;
     rig.vx = 0;
     rig.vy = 0;
@@ -120,6 +126,7 @@
     rig.invulnTimer = 0;
     rig.warningFlash = 0;
     rig.isFailed = false;
+    rig.isWon = false;
     rig.upperMirrorDeg = 0;
     rig.lowerMirrorDeg = 45;
   }
@@ -199,6 +206,27 @@
       const num = String(selectedLevel.id).padStart(2, "0");
       selectedSectorNote.textContent = `Selected: Sector ${num} • ${selectedLevel.name}`;
     }
+    // Level 1 tutorial hints & Safe Sea Lane win condition
+    const targets = getTargetBearings();
+    const bothAligned =
+      isMirrorAligned(rig.upperMirrorDeg, targets.upper) &&
+      isMirrorAligned(rig.lowerMirrorDeg, targets.lower);
+
+    if (tutorialHint && tutorialText) {
+      const isPlaying = Object.values(screens).every((el) => !el || el.hidden);
+      tutorialHint.hidden = !(isPlaying && selectedLevel && selectedLevel.id === 1);
+      if (!tutorialHint.hidden) {
+        tutorialText.textContent = bothAligned
+          ? "Step 2: Safe Sea Lane charted! Navigate to the green beacon on the right (WASD / 1-2)."
+          : `Step 1: Align Upper Mirror (Q/E) to ${targets.upper}° and Lower Mirror (Z/C) to ${targets.lower}°.`;
+      }
+    }
+
+    if (bothAligned && rig.x >= WIDTH - 90) {
+      rig.isWon = true;
+      showScreen("win");
+    }
+
     updateHud();
   }
 
@@ -419,7 +447,7 @@
   }
 
   function updateRig(dt, time) {
-    if (rig.isFailed) return;
+    if (rig.isFailed || rig.isWon) return;
 
     if (rig.invulnTimer > 0) rig.invulnTimer = Math.max(0, rig.invulnTimer - dt);
     if (rig.warningFlash > 0) rig.warningFlash = Math.max(0, rig.warningFlash - dt * 2.2);
@@ -518,6 +546,27 @@
           triggerFailure("Hull breached by repeated collisions with abyssal shoals.");
         }
       }
+    }
+
+    // Level 1 tutorial hints & Safe Sea Lane win condition
+    const targets = getTargetBearings();
+    const bothAligned =
+      isMirrorAligned(rig.upperMirrorDeg, targets.upper) &&
+      isMirrorAligned(rig.lowerMirrorDeg, targets.lower);
+
+    if (tutorialHint && tutorialText) {
+      const isPlaying = Object.values(screens).every((el) => !el || el.hidden);
+      tutorialHint.hidden = !(isPlaying && selectedLevel && selectedLevel.id === 1);
+      if (!tutorialHint.hidden) {
+        tutorialText.textContent = bothAligned
+          ? "Step 2: Safe Sea Lane charted! Navigate to the green beacon on the right (WASD / 1-2)."
+          : `Step 1: Align Upper Mirror (Q/E) to ${targets.upper}° and Lower Mirror (Z/C) to ${targets.lower}°.`;
+      }
+    }
+
+    if (bothAligned && rig.x >= WIDTH - 90) {
+      rig.isWon = true;
+      showScreen("win");
     }
 
     updateHud();
@@ -697,6 +746,12 @@
       showScreen("levels");
     });
   }
+  if (launchDiveBtn) {
+    launchDiveBtn.addEventListener("click", () => {
+      resetRig();
+      showScreen("none");
+    });
+  }
   if (retrySectorBtn) {
     retrySectorBtn.addEventListener("click", () => {
       resetRig();
@@ -705,6 +760,18 @@
   }
   if (failBackToMenuBtn) {
     failBackToMenuBtn.addEventListener("click", () => {
+      resetRig();
+      showScreen("main");
+    });
+  }
+  if (winRetryBtn) {
+    winRetryBtn.addEventListener("click", () => {
+      resetRig();
+      showScreen("none");
+    });
+  }
+  if (winBackToMenuBtn) {
+    winBackToMenuBtn.addEventListener("click", () => {
       resetRig();
       showScreen("main");
     });

@@ -27,6 +27,7 @@
   const changeSectorBtn = document.getElementById("changeSectorBtn");
   const retrySectorBtn = document.getElementById("retrySectorBtn");
   const failBackToMenuBtn = document.getElementById("failBackToMenuBtn");
+  const winNextLevelBtn = document.getElementById("winNextLevelBtn");
   const winRetryBtn = document.getElementById("winRetryBtn");
   const winBackToMenuBtn = document.getElementById("winBackToMenuBtn");
   const finalPlayAgainBtn = document.getElementById("finalPlayAgainBtn");
@@ -255,6 +256,7 @@
 
     if (bothAligned && rig.x >= WIDTH - 90) {
       rig.isWon = true;
+      if (selectedLevel) markLevelCompleted(selectedLevel.id);
       showScreen(selectedLevel && selectedLevel.id >= 5 ? "finalVictory" : "win");
     }
 
@@ -271,17 +273,43 @@
     showScreen("briefing");
   }
 
+  const STORAGE_KEY = "nautilus_sextant_completed";
+
+  function getCompletedLevels() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function markLevelCompleted(levelId) {
+    const completed = getCompletedLevels();
+    if (!completed.includes(levelId)) {
+      completed.push(levelId);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(completed));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  }
+
   function renderLevelCards() {
     if (!levelsGrid) return;
+    const completed = getCompletedLevels();
     levelsGrid.innerHTML = "";
     levels.forEach((level) => {
+      const isCleared = completed.includes(level.id);
       const card = document.createElement("button");
       card.type = "button";
       card.className = "level-card" + (level.id === selectedLevel.id ? " selected" : "");
       card.setAttribute("role", "listitem");
       card.innerHTML = `
         <div class="level-meta">
-          <span>${level.code}</span>
+          <span>${level.code}${isCleared ? " • CLEARED" : ""}</span>
           <span>${level.depthMeters}m</span>
         </div>
         <div class="level-name">${level.name}</div>
@@ -653,6 +681,7 @@
 
     if (bothAligned && rig.x >= WIDTH - 90) {
       rig.isWon = true;
+      if (selectedLevel) markLevelCompleted(selectedLevel.id);
       showScreen(selectedLevel && selectedLevel.id >= 5 ? "finalVictory" : "win");
     }
 
@@ -879,6 +908,18 @@
     failBackToMenuBtn.addEventListener("click", () => {
       resetRig();
       showScreen("main");
+    });
+  }
+  if (winNextLevelBtn) {
+    winNextLevelBtn.addEventListener("click", () => {
+      const currentIdx = levels.findIndex((l) => l.id === selectedLevel.id);
+      const nextLevel = currentIdx >= 0 && currentIdx + 1 < levels.length ? levels[currentIdx + 1] : levels[0];
+      if (nextLevel) {
+        selectedLevel = nextLevel;
+        updateSelectedNote();
+      }
+      resetRig();
+      showScreen("none");
     });
   }
   if (winRetryBtn) {

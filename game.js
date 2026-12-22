@@ -10,7 +10,8 @@
     main: document.getElementById("mainMenu"),
     levels: document.getElementById("levelSelectScreen"),
     howTo: document.getElementById("howToPlayScreen"),
-    briefing: document.getElementById("sectorReadyScreen")
+    briefing: document.getElementById("sectorReadyScreen"),
+    failure: document.getElementById("failureScreen")
   };
 
   // Controls
@@ -21,6 +22,9 @@
   const backFromHowToBtn = document.getElementById("backFromHowToBtn");
   const backToMenuBtn = document.getElementById("backToMenuBtn");
   const changeSectorBtn = document.getElementById("changeSectorBtn");
+  const retrySectorBtn = document.getElementById("retrySectorBtn");
+  const failBackToMenuBtn = document.getElementById("failBackToMenuBtn");
+  const failureReason = document.getElementById("failureReason");
 
   const levelsGrid = document.getElementById("levelsGrid");
   const selectedSectorNote = document.getElementById("selectedSectorNote");
@@ -98,9 +102,27 @@
     vy: 0,
     nodeOffset: 38,
     ballast: 50, // 0% = max buoyancy (rise), 100% = max weight (sink)
+    hull: 100,
+    invulnTimer: 0,
+    warningFlash: 0,
+    isFailed: false,
     upperMirrorDeg: 0,
     lowerMirrorDeg: 45
   };
+
+  function resetRig() {
+    rig.x = WIDTH / 2;
+    rig.y = HEIGHT / 2 + 20;
+    rig.vx = 0;
+    rig.vy = 0;
+    rig.ballast = 50;
+    rig.hull = 100;
+    rig.invulnTimer = 0;
+    rig.warningFlash = 0;
+    rig.isFailed = false;
+    rig.upperMirrorDeg = 0;
+    rig.lowerMirrorDeg = 45;
+  }
 
   let thermalPhase = 0; // > 0: Warm Expansion, < 0: Cold Contraction
 
@@ -128,13 +150,8 @@
       keys.add(k);
     }
     if (k === "r") {
-      rig.x = WIDTH / 2;
-      rig.y = HEIGHT / 2 + 20;
-      rig.vx = 0;
-      rig.vy = 0;
-      rig.ballast = 50;
-      rig.upperMirrorDeg = 0;
-      rig.lowerMirrorDeg = 45;
+      resetRig();
+      if (screens.failure && !screens.failure.hidden) showScreen("none");
     }
   });
   window.addEventListener("keyup", (e) => {
@@ -388,7 +405,25 @@
     }
   }
 
+  const CRUSH_DEPTH_Y = HEIGHT - 150;
+
+  function isCrushZoneActive() {
+    return selectedLevel && selectedLevel.id >= 2;
+  }
+
+  function triggerFailure(reasonText) {
+    rig.hull = 0;
+    rig.isFailed = true;
+    if (failureReason) failureReason.textContent = reasonText;
+    showScreen("failure");
+  }
+
   function updateRig(dt, time) {
+    if (rig.isFailed) return;
+
+    if (rig.invulnTimer > 0) rig.invulnTimer = Math.max(0, rig.invulnTimer - dt);
+    if (rig.warningFlash > 0) rig.warningFlash = Math.max(0, rig.warningFlash - dt * 2.2);
+
     // Alternating Warm Expansion (> 0) and Cold Contraction (< 0)
     thermalPhase = Math.sin(time * 0.0008);
 
@@ -439,6 +474,51 @@
     if (keys.has("e")) rig.upperMirrorDeg = (rig.upperMirrorDeg + rotSpeed * dt) % 360;
     if (keys.has("z")) rig.lowerMirrorDeg = (rig.lowerMirrorDeg - rotSpeed * dt + 360) % 360;
     if (keys.has("c")) rig.lowerMirrorDeg = (rig.lowerMirrorDeg + rotSpeed * dt) % 360;
+
+    // Crushing depth gradient damage (disabled in Level 1, active from Level 2+)
+    if (isCrushZoneActive() && rig.y + rig.nodeOffset > CRUSH_DEPTH_Y) {
+      const depthExcess = (rig.y + rig.nodeOffset - CRUSH_DEPTH_Y) / 100;
+      rig.hull -= (14 + depthExcess * 18) * dt;
+      rig.warningFlash = Math.max(rig.warningFlash, 0.55);
+      if (rig.hull <= 0) {
+        triggerFailure("Crushed by extreme abyssal pressure in the danger zone.");
+      }
+    }
+
+    // Moving shoal collision detection
+    if (rig.invulnTimer <= 0) {
+      const nodes = [
+        { x: rig.x, y: rig.y - rig.nodeOffset },
+        { x: rig.x, y: rig.y + rig.nodeOffset }
+      ];
+      let hit = false;
+      for (const shoal of shoals) {
+        for (let i = 0; i < shoal.count; i++) {
+          const fx = shoal.x - shoal.dir * (i * 14 + (i % 3) * 6);
+          const fy = shoal.y + Math.sin(time * 0.003 + shoal.phase + i * 0.7) * 14 + ((i % 3) - 1) * 9;
+          for (const n of nodes) {
+            const dx = n.x - fx;
+            const dy = n.y - fy;
+            if (dx * dx + dy * dy < 22 * 22) {
+              hit = true;
+              rig.vx += shoal.dir * 160;
+              rig.vy -= 90;
+              break;
+            }
+          }
+          if (hit) break;
+        }
+        if (hit) break;
+      }
+      if (hit) {
+        rig.hull -= 20;
+        rig.invulnTimer = 0.9;
+        rig.warningFlash = 1;
+        if (rig.hull <= 0) {
+          triggerFailure("Hull breached by repeated collisions with abyssal shoals.");
+        }
+      }
+    }
 
     updateHud();
   }
@@ -553,7 +633,39 @@
     lastTime = time;
     updateRig(dt, time);
     drawUnderwaterScene(time);
+
+    // Visible Crushing Depth Danger Zone (Level 2+)
+    if (isCrushZoneActive()) {
+      const pulse = 0.65 + 0.35 * Math.sin(time * 0.005);
+      const dangerGrad = ctx.createLinearGradient(0, CRUSH_DEPTH_Y, 0, HEIGHT);
+      dangerGrad.addColorStop(0, `rgba(255, 64, 96, ${0.08 * pulse})`);
+      dangerGrad.addColorStop(1, `rgba(255, 32, 68, ${0.34 * pulse})`);
+      ctx.fillStyle = dangerGrad;
+      ctx.fillRect(0, CRUSH_DEPTH_Y, WIDTH, HEIGHT - CRUSH_DEPTH_Y);
+
+      ctx.strokeStyle = `rgba(255, 82, 110, ${0.7 * pulse})`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.moveTo(0, CRUSH_DEPTH_Y);
+      ctx.lineTo(WIDTH, CRUSH_DEPTH_Y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     drawSextantRig();
+
+    // Red warning vignette on impact or low hull
+    const lowHullPulse = rig.hull <= 35 ? 0.25 + 0.2 * Math.sin(time * 0.008) : 0;
+    const warnAlpha = Math.max(rig.warningFlash * 0.38, lowHullPulse);
+    if (warnAlpha > 0.01) {
+      const vig = ctx.createRadialGradient(WIDTH / 2, HEIGHT / 2, WIDTH * 0.28, WIDTH / 2, HEIGHT / 2, WIDTH * 0.62);
+      vig.addColorStop(0, "rgba(255, 40, 70, 0)");
+      vig.addColorStop(1, `rgba(255, 40, 70, ${warnAlpha})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    }
+
     requestAnimationFrame(render);
   }
 
@@ -583,6 +695,18 @@
     changeSectorBtn.addEventListener("click", () => {
       renderLevelCards();
       showScreen("levels");
+    });
+  }
+  if (retrySectorBtn) {
+    retrySectorBtn.addEventListener("click", () => {
+      resetRig();
+      showScreen("none");
+    });
+  }
+  if (failBackToMenuBtn) {
+    failBackToMenuBtn.addEventListener("click", () => {
+      resetRig();
+      showScreen("main");
     });
   }
 

@@ -116,6 +116,19 @@
           <p class="status-note">Sector Initialized &bull; Gameplay Coming in Next Phase</p>
         </div>
       </section>
+
+      <!-- Hull Failure Screen -->
+      <section id="failureScreen" class="menu-overlay" aria-label="Hull Failure" hidden>
+        <div class="menu-card">
+          <p class="game-code" style="color:#ff5c77;">CRITICAL HULL BREACH</p>
+          <h2 class="briefing-title" style="color:#ff5c77;">Rig Compromised</h2>
+          <p id="failureReason" class="subtitle">The Nautilus Sextant rig sustained fatal structural damage.</p>
+          <div class="menu-actions">
+            <button id="retrySectorBtn" type="button" class="btn-primary glow-btn">Retry Sector</button>
+            <button id="failBackToMenuBtn" type="button" class="btn-secondary glow-btn">Back to Menu</button>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
 

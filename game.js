@@ -29,6 +29,13 @@
   const briefingDepth = document.getElementById("briefingDepth");
   const briefingDesc = document.getElementById("briefingDesc");
 
+  // HUD elements
+  const hudLevel = document.getElementById("hudLevel");
+  const hudBallast = document.getElementById("hudBallast");
+  const hudTemp = document.getElementById("hudTemp");
+  const hudPressure = document.getElementById("hudPressure");
+  const hudMirror = document.getElementById("hudMirror");
+
   const levels = Array.isArray(window.NAUTILUS_LEVELS) ? window.NAUTILUS_LEVELS : [];
   let selectedLevel = levels[0] || {
     id: 1,
@@ -57,6 +64,43 @@
     swayAmp: 0.25 + Math.random() * 0.45
   }));
 
+  // Glowing thermal vents along the trench floor
+  const thermalVents = [
+    { x: 155, y: HEIGHT - 58, width: 34, height: 64, phase: 0.2 },
+    { x: 465, y: HEIGHT - 48, width: 44, height: 76, phase: 1.7 },
+    { x: 785, y: HEIGHT - 62, width: 38, height: 68, phase: 3.1 }
+  ];
+
+  // Rising thermal plume embers
+  const ventPlumes = Array.from({ length: 36 }, (_, idx) => {
+    const vent = thermalVents[idx % thermalVents.length];
+    return {
+      vent,
+      x: vent.x + (Math.random() - 0.5) * 18,
+      y: vent.y - Math.random() * 140,
+      r: 1.4 + Math.random() * 2.6,
+      speedY: 0.55 + Math.random() * 0.85,
+      alpha: 0.25 + Math.random() * 0.55
+    };
+  });
+
+  // Moving shoals of bioluminescent fish
+  const shoals = [
+    { x: 120, y: 210, speedX: 0.45, count: 9, dir: 1, phase: 0 },
+    { x: 780, y: 340, speedX: -0.38, count: 7, dir: -1, phase: 2.1 }
+  ];
+
+  function updateHud() {
+    const num = String(selectedLevel.id).padStart(2, "0");
+    const pressureMPa = (selectedLevel.depthMeters * 0.01).toFixed(1);
+    const tempC = Math.max(1.4, 5.2 - selectedLevel.depthMeters * 0.0008).toFixed(1);
+    if (hudLevel) hudLevel.textContent = `${num} • ${selectedLevel.name}`;
+    if (hudBallast) hudBallast.textContent = "50%";
+    if (hudTemp) hudTemp.textContent = `${tempC}°C`;
+    if (hudPressure) hudPressure.textContent = `${pressureMPa} MPa`;
+    if (hudMirror) hudMirror.textContent = "0° / 45°";
+  }
+
   function showScreen(targetKey) {
     Object.entries(screens).forEach(([key, el]) => {
       if (!el) return;
@@ -65,9 +109,11 @@
   }
 
   function updateSelectedNote() {
-    if (!selectedSectorNote) return;
-    const num = String(selectedLevel.id).padStart(2, "0");
-    selectedSectorNote.textContent = `Selected: Sector ${num} • ${selectedLevel.name}`;
+    if (selectedSectorNote) {
+      const num = String(selectedLevel.id).padStart(2, "0");
+      selectedSectorNote.textContent = `Selected: Sector ${num} • ${selectedLevel.name}`;
+    }
+    updateHud();
   }
 
   function openBriefing(level) {
@@ -140,6 +186,98 @@
       ctx.stroke();
     }
     ctx.restore();
+
+    // Moving shoals of bioluminescent fish
+    for (const shoal of shoals) {
+      shoal.x += shoal.speedX;
+      if (shoal.dir > 0 && shoal.x > WIDTH + 110) shoal.x = -110;
+      if (shoal.dir < 0 && shoal.x < -110) shoal.x = WIDTH + 110;
+
+      for (let i = 0; i < shoal.count; i++) {
+        const fx = shoal.x - shoal.dir * (i * 14 + (i % 3) * 6);
+        const fy = shoal.y + Math.sin(time * 0.003 + shoal.phase + i * 0.7) * 14 + ((i % 3) - 1) * 9;
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.scale(shoal.dir, 1);
+        ctx.fillStyle = "rgba(78, 242, 210, 0.35)";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 6, 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-5, 0);
+        ctx.lineTo(-10, -3);
+        ctx.lineTo(-10, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Underwater trench silhouettes & seafloor rocks
+    ctx.save();
+    ctx.fillStyle = "#020b15";
+    ctx.beginPath();
+    ctx.moveTo(0, HEIGHT);
+    ctx.lineTo(0, HEIGHT - 95);
+    ctx.lineTo(85, HEIGHT - 72);
+    ctx.lineTo(155, HEIGHT - 58);
+    ctx.lineTo(250, HEIGHT - 84);
+    ctx.lineTo(360, HEIGHT - 52);
+    ctx.lineTo(465, HEIGHT - 48);
+    ctx.lineTo(590, HEIGHT - 78);
+    ctx.lineTo(705, HEIGHT - 54);
+    ctx.lineTo(785, HEIGHT - 62);
+    ctx.lineTo(890, HEIGHT - 88);
+    ctx.lineTo(WIDTH, HEIGHT - 70);
+    ctx.lineTo(WIDTH, HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Glowing thermal vents
+    for (const vent of thermalVents) {
+      const glowPulse = 0.55 + 0.45 * Math.sin(time * 0.003 + vent.phase);
+      const glowGrad = ctx.createRadialGradient(vent.x, vent.y, 4, vent.x, vent.y - 12, 85);
+      glowGrad.addColorStop(0, `rgba(255, 140, 66, ${0.42 * glowPulse})`);
+      glowGrad.addColorStop(0.5, `rgba(212, 168, 83, ${0.16 * glowPulse})`);
+      glowGrad.addColorStop(1, "rgba(255, 140, 66, 0)");
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.arc(vent.x, vent.y - 10, 85, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Vent chimney rock
+      ctx.fillStyle = "#081826";
+      ctx.beginPath();
+      ctx.moveTo(vent.x - vent.width * 0.5, vent.y + vent.height * 0.6);
+      ctx.lineTo(vent.x - vent.width * 0.28, vent.y);
+      ctx.lineTo(vent.x + vent.width * 0.28, vent.y);
+      ctx.lineTo(vent.x + vent.width * 0.5, vent.y + vent.height * 0.6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing vent rim
+      ctx.strokeStyle = `rgba(255, 165, 80, ${0.65 * glowPulse})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(vent.x - vent.width * 0.26, vent.y);
+      ctx.lineTo(vent.x + vent.width * 0.26, vent.y);
+      ctx.stroke();
+    }
+
+    // Rising thermal plume embers
+    for (const ember of ventPlumes) {
+      ember.y -= ember.speedY;
+      ember.x += Math.sin(time * 0.004 + ember.y * 0.05) * 0.35;
+      if (ember.y < ember.vent.y - 150) {
+        ember.y = ember.vent.y - 2;
+        ember.x = ember.vent.x + (Math.random() - 0.5) * 16;
+      }
+      ctx.beginPath();
+      ctx.arc(ember.x, ember.y, ember.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 170, 90, ${ember.alpha})`;
+      ctx.fill();
+    }
 
     // Bioluminescent particles
     for (const p of particles) {

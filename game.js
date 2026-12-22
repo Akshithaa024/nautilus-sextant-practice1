@@ -104,6 +104,23 @@
 
   let thermalPhase = 0; // > 0: Warm Expansion, < 0: Cold Contraction
 
+  function getTargetBearings() {
+    const id = selectedLevel ? selectedLevel.id : 1;
+    return {
+      upper: (id * 25) % 360,
+      lower: (45 + id * 30) % 360
+    };
+  }
+
+  function angleDiff(a, b) {
+    const d = Math.abs(a - b) % 360;
+    return d > 180 ? 360 - d : d;
+  }
+
+  function isMirrorAligned(deg, target) {
+    return angleDiff(deg, target) <= 8;
+  }
+
   const keys = new Set();
   window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
@@ -139,7 +156,18 @@
       hudTemp.style.color = thermalPhase >= 0 ? "#ffb366" : "#4ef2d2";
     }
     if (hudPressure) hudPressure.textContent = `${pressureMPa} MPa`;
-    if (hudMirror) hudMirror.textContent = `${Math.round(rig.upperMirrorDeg)}° / ${Math.round(rig.lowerMirrorDeg)}°`;
+    if (hudMirror) {
+      const targets = getTargetBearings();
+      const upperOk = isMirrorAligned(rig.upperMirrorDeg, targets.upper);
+      const lowerOk = isMirrorAligned(rig.lowerMirrorDeg, targets.lower);
+      if (upperOk && lowerOk) {
+        hudMirror.textContent = "ALIGNED • SAFE LANE";
+        hudMirror.style.color = "#34f58c";
+      } else {
+        hudMirror.textContent = `${Math.round(rig.upperMirrorDeg)}°/${Math.round(rig.lowerMirrorDeg)}° (Goal ${targets.upper}°/${targets.lower}°)`;
+        hudMirror.style.color = "#4ef2d2";
+      }
+    }
   }
 
   function showScreen(targetKey) {
@@ -415,26 +443,30 @@
     updateHud();
   }
 
-  function drawMirror(x, y, deg) {
+  function drawMirror(x, y, deg, aligned) {
     const rad = (deg * Math.PI) / 180;
+    const beamColor = aligned ? "rgba(52, 245, 140, 0.55)" : "rgba(78, 242, 210, 0.3)";
+    const plateColor = aligned ? "#34f58c" : "#4ef2d2";
+
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rad);
 
-    // Subtle sonar sightline
-    ctx.strokeStyle = "rgba(78, 242, 210, 0.28)";
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([4, 4]);
+    // Visible light beam
+    const beamGrad = ctx.createLinearGradient(0, 0, 320, 0);
+    beamGrad.addColorStop(0, beamColor);
+    beamGrad.addColorStop(1, "rgba(78, 242, 210, 0)");
+    ctx.strokeStyle = beamGrad;
+    ctx.lineWidth = aligned ? 4 : 2.2;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(75, 0);
+    ctx.lineTo(320, 0);
     ctx.stroke();
-    ctx.setLineDash([]);
 
     // Glowing horizon mirror plate
-    ctx.shadowColor = "rgba(78, 242, 210, 0.75)";
-    ctx.shadowBlur = 10;
-    ctx.strokeStyle = "#4ef2d2";
+    ctx.shadowColor = aligned ? "rgba(52, 245, 140, 0.9)" : "rgba(78, 242, 210, 0.75)";
+    ctx.shadowBlur = aligned ? 14 : 10;
+    ctx.strokeStyle = plateColor;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(0, -14);
@@ -453,10 +485,35 @@
   function drawSextantRig() {
     const upperY = rig.y - rig.nodeOffset;
     const lowerY = rig.y + rig.nodeOffset;
+    const targets = getTargetBearings();
+    const upperOk = isMirrorAligned(rig.upperMirrorDeg, targets.upper);
+    const lowerOk = isMirrorAligned(rig.lowerMirrorDeg, targets.lower);
+    const bothAligned = upperOk && lowerOk;
 
     ctx.save();
+
+    // Charted Safe Sea Lane when both mirrors are aligned
+    if (bothAligned) {
+      const laneGrad = ctx.createLinearGradient(rig.x + 22, rig.y, WIDTH, rig.y);
+      laneGrad.addColorStop(0, "rgba(52, 245, 140, 0.22)");
+      laneGrad.addColorStop(1, "rgba(52, 245, 140, 0.03)");
+      ctx.fillStyle = laneGrad;
+      ctx.fillRect(rig.x + 22, upperY - 12, WIDTH - (rig.x + 22), rig.nodeOffset * 2 + 24);
+
+      ctx.strokeStyle = "rgba(52, 245, 140, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(rig.x + 22, upperY - 12);
+      ctx.lineTo(WIDTH, upperY - 12);
+      ctx.moveTo(rig.x + 22, lowerY + 12);
+      ctx.lineTo(WIDTH, lowerY + 12);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     // Vertical brass spine connecting the two ballast chambers
-    ctx.strokeStyle = "#d4a853";
+    ctx.strokeStyle = bothAligned ? "#34f58c" : "#d4a853";
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(rig.x, upperY);
@@ -466,7 +523,7 @@
     // Draw both ballast chamber nodes
     [upperY, lowerY].forEach((ny, idx) => {
       ctx.fillStyle = "#081b2c";
-      ctx.strokeStyle = "#d4a853";
+      ctx.strokeStyle = bothAligned ? "#34f58c" : "#d4a853";
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(rig.x, ny, 16, 0, Math.PI * 2);
@@ -474,15 +531,19 @@
       ctx.stroke();
 
       // Inner bioluminescent core
-      ctx.fillStyle = idx === 0 ? "rgba(78, 242, 210, 0.45)" : "rgba(212, 168, 83, 0.45)";
+      ctx.fillStyle = bothAligned
+        ? "rgba(52, 245, 140, 0.6)"
+        : idx === 0
+          ? "rgba(78, 242, 210, 0.45)"
+          : "rgba(212, 168, 83, 0.45)";
       ctx.beginPath();
       ctx.arc(rig.x, ny, 7, 0, Math.PI * 2);
       ctx.fill();
     });
 
     // Glowing horizon mirrors on each node
-    drawMirror(rig.x + 22, upperY, rig.upperMirrorDeg);
-    drawMirror(rig.x + 22, lowerY, rig.lowerMirrorDeg);
+    drawMirror(rig.x + 22, upperY, rig.upperMirrorDeg, upperOk);
+    drawMirror(rig.x + 22, lowerY, rig.lowerMirrorDeg, lowerOk);
     ctx.restore();
   }
 

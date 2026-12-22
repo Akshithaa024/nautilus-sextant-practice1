@@ -147,7 +147,8 @@
   }
 
   function isMirrorAligned(deg, target) {
-    const tol = selectedLevel && selectedLevel.id >= 2 ? 6 : 8;
+    const id = selectedLevel ? selectedLevel.id : 1;
+    const tol = id >= 3 ? 5 : id >= 2 ? 6 : 8;
     return angleDiff(deg, target) <= tol;
   }
 
@@ -181,8 +182,8 @@
       hudTemp.style.color = thermalPhase >= 0 ? "#ffb366" : "#4ef2d2";
     }
     if (hudPressure) {
-      const inCrush = isCrushZoneActive() && rig.y + rig.nodeOffset > CRUSH_DEPTH_Y;
-      const nearCrush = isCrushZoneActive() && rig.y + rig.nodeOffset > CRUSH_DEPTH_Y - 35;
+      const inCrush = isCrushZoneActive() && rig.y + rig.nodeOffset > currentCrushDepthY;
+      const nearCrush = isCrushZoneActive() && rig.y + rig.nodeOffset > currentCrushDepthY - 35;
       if (inCrush) {
         hudPressure.textContent = `${pressureMPa} MPa (CRUSH!)`;
         hudPressure.style.color = "#ff5c77";
@@ -448,7 +449,14 @@
     }
   }
 
-  const CRUSH_DEPTH_Y = HEIGHT - 150;
+  let currentCrushDepthY = HEIGHT - 150;
+
+  function getCrushDepthY(time) {
+    if (selectedLevel && selectedLevel.id >= 3) {
+      return HEIGHT - 165 + Math.sin(time * 0.0012) * 35;
+    }
+    return HEIGHT - 150;
+  }
 
   function isCrushZoneActive() {
     return selectedLevel && selectedLevel.id >= 2;
@@ -468,7 +476,18 @@
     if (rig.warningFlash > 0) rig.warningFlash = Math.max(0, rig.warningFlash - dt * 2.2);
 
     // Alternating Warm Expansion (> 0) and Cold Contraction (< 0)
-    thermalPhase = Math.sin(time * 0.0008);
+    const thermalFreq = selectedLevel && selectedLevel.id >= 3 ? 0.0015 : 0.0008;
+    thermalPhase = Math.sin(time * thermalFreq);
+    currentCrushDepthY = getCrushDepthY(time);
+
+    // Active thermal vent updrafts in Level 3+
+    if (selectedLevel && selectedLevel.id >= 3) {
+      for (const vent of thermalVents) {
+        if (Math.abs(rig.x - vent.x) < 42 && rig.y > vent.y - 180) {
+          rig.vy -= 140 * dt;
+        }
+      }
+    }
 
     // Chamber-ballast controls (1 = vent/rise, 2 = intake/sink)
     const ballastRate = 38;
@@ -519,8 +538,8 @@
     if (keys.has("c")) rig.lowerMirrorDeg = (rig.lowerMirrorDeg + rotSpeed * dt) % 360;
 
     // Crushing depth gradient damage (disabled in Level 1, active from Level 2+)
-    if (isCrushZoneActive() && rig.y + rig.nodeOffset > CRUSH_DEPTH_Y) {
-      const depthExcess = (rig.y + rig.nodeOffset - CRUSH_DEPTH_Y) / 100;
+    if (isCrushZoneActive() && rig.y + rig.nodeOffset > currentCrushDepthY) {
+      const depthExcess = (rig.y + rig.nodeOffset - currentCrushDepthY) / 100;
       rig.hull -= (14 + depthExcess * 18) * dt;
       rig.warningFlash = Math.max(rig.warningFlash, 0.55);
       if (rig.hull <= 0) {
@@ -636,22 +655,25 @@
 
     ctx.save();
 
-    // Charted Safe Sea Lane when both mirrors are aligned
+    // Charted Safe Sea Lane when both mirrors are aligned (narrower in Level 3+)
     if (bothAligned) {
+      const pad = selectedLevel && selectedLevel.id >= 3 ? -12 : 12;
+      const laneTop = upperY - pad;
+      const laneBottom = lowerY + pad;
       const laneGrad = ctx.createLinearGradient(rig.x + 22, rig.y, WIDTH, rig.y);
       laneGrad.addColorStop(0, "rgba(52, 245, 140, 0.22)");
       laneGrad.addColorStop(1, "rgba(52, 245, 140, 0.03)");
       ctx.fillStyle = laneGrad;
-      ctx.fillRect(rig.x + 22, upperY - 12, WIDTH - (rig.x + 22), rig.nodeOffset * 2 + 24);
+      ctx.fillRect(rig.x + 22, laneTop, WIDTH - (rig.x + 22), laneBottom - laneTop);
 
       ctx.strokeStyle = "rgba(52, 245, 140, 0.65)";
       ctx.lineWidth = 1.5;
       ctx.setLineDash([8, 6]);
       ctx.beginPath();
-      ctx.moveTo(rig.x + 22, upperY - 12);
-      ctx.lineTo(WIDTH, upperY - 12);
-      ctx.moveTo(rig.x + 22, lowerY + 12);
-      ctx.lineTo(WIDTH, lowerY + 12);
+      ctx.moveTo(rig.x + 22, laneTop);
+      ctx.lineTo(WIDTH, laneTop);
+      ctx.moveTo(rig.x + 22, laneBottom);
+      ctx.lineTo(WIDTH, laneBottom);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -702,18 +724,18 @@
     // Visible Crushing Depth Danger Zone (Level 2+)
     if (isCrushZoneActive()) {
       const pulse = 0.65 + 0.35 * Math.sin(time * 0.005);
-      const dangerGrad = ctx.createLinearGradient(0, CRUSH_DEPTH_Y, 0, HEIGHT);
+      const dangerGrad = ctx.createLinearGradient(0, currentCrushDepthY, 0, HEIGHT);
       dangerGrad.addColorStop(0, `rgba(255, 64, 96, ${0.08 * pulse})`);
       dangerGrad.addColorStop(1, `rgba(255, 32, 68, ${0.34 * pulse})`);
       ctx.fillStyle = dangerGrad;
-      ctx.fillRect(0, CRUSH_DEPTH_Y, WIDTH, HEIGHT - CRUSH_DEPTH_Y);
+      ctx.fillRect(0, currentCrushDepthY, WIDTH, HEIGHT - currentCrushDepthY);
 
       ctx.strokeStyle = `rgba(255, 82, 110, ${0.7 * pulse})`;
       ctx.lineWidth = 1.5;
       ctx.setLineDash([10, 6]);
       ctx.beginPath();
-      ctx.moveTo(0, CRUSH_DEPTH_Y);
-      ctx.lineTo(WIDTH, CRUSH_DEPTH_Y);
+      ctx.moveTo(0, currentCrushDepthY);
+      ctx.lineTo(WIDTH, currentCrushDepthY);
       ctx.stroke();
       ctx.setLineDash([]);
     }
